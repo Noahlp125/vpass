@@ -32,7 +32,7 @@ contract ReentrantBuyer {
     }
 
     function buy(uint256 id, uint256 price) external {
-        m.buy{value: price}(id);
+        m.buy{value: price}(id, price);
     }
 
     function dispute(uint256 id) external {
@@ -68,7 +68,7 @@ contract VPassMarketplaceTest is VPassTestBase {
     function _listAndBuy() internal {
         _list();
         vm.prank(bob);
-        market.buy{value: PRICE}(id);
+        market.buy{value: PRICE}(id, PRICE);
     }
 
     function _state() internal view returns (VPassMarketplace.State s) {
@@ -115,7 +115,7 @@ contract VPassMarketplaceTest is VPassTestBase {
 
         vm.startPrank(bob);
         eurc.approve(address(market), price);
-        market.buy(id);
+        market.buy(id, price);
         market.confirmReceipt(id);
         vm.stopPrank();
 
@@ -194,7 +194,7 @@ contract VPassMarketplaceTest is VPassTestBase {
         _list();
         vm.expectRevert(VPassMarketplace.WrongPayment.selector);
         vm.prank(bob);
-        market.buy{value: PRICE - 1}(id);
+        market.buy{value: PRICE - 1}(id, PRICE);
     }
 
     function test_RevertWhen_EthSentForStablecoinListing() public {
@@ -202,7 +202,7 @@ contract VPassMarketplaceTest is VPassTestBase {
         market.list(id, 1000e6, 7, address(eurc));
         vm.expectRevert(VPassMarketplace.WrongPayment.selector);
         vm.prank(bob);
-        market.buy{value: 1 ether}(id);
+        market.buy{value: 1 ether}(id, 1000e6);
     }
 
     function test_RevertWhen_SellerBuysOwnCar() public {
@@ -210,7 +210,7 @@ contract VPassMarketplaceTest is VPassTestBase {
         vm.deal(alice, PRICE);
         vm.expectRevert(VPassMarketplace.SellerCannotBuy.selector);
         vm.prank(alice);
-        market.buy{value: PRICE}(id);
+        market.buy{value: PRICE}(id, PRICE);
     }
 
     function test_RevertWhen_BuyingTwice() public {
@@ -219,7 +219,7 @@ contract VPassMarketplaceTest is VPassTestBase {
             abi.encodeWithSelector(VPassMarketplace.InvalidState.selector, VPassMarketplace.State.Funded)
         );
         vm.prank(mallory);
-        market.buy{value: PRICE}(id);
+        market.buy{value: PRICE}(id, PRICE);
     }
 
     function test_RevertWhen_ConfirmByNonBuyer() public {
@@ -344,7 +344,7 @@ contract VPassMarketplaceTest is VPassTestBase {
         market.setFee(500, treasury);
 
         vm.prank(bob);
-        market.buy{value: PRICE}(id);
+        market.buy{value: PRICE}(id, PRICE);
         vm.prank(bob);
         market.confirmReceipt(id);
         assertEq(market.pendingWithdrawals(address(0), treasury), PRICE / 100); // sigue siendo el 1 %
@@ -379,7 +379,7 @@ contract VPassMarketplaceTest is VPassTestBase {
         seller.list(market, id, PRICE);
 
         vm.prank(bob);
-        market.buy{value: PRICE}(id);
+        market.buy{value: PRICE}(id, PRICE);
         vm.prank(bob);
         market.confirmReceipt(id); // no se bloquea aunque el vendedor rechace ETH
         assertEq(passport.ownerOf(id), bob);
@@ -420,7 +420,7 @@ contract VPassMarketplaceTest is VPassTestBase {
         market.list(id, price, 7, address(0));
         vm.deal(bob, price);
         vm.prank(bob);
-        market.buy{value: price}(id);
+        market.buy{value: price}(id, price);
         vm.prank(bob);
         market.confirmReceipt(id);
 

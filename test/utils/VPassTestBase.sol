@@ -71,6 +71,8 @@ abstract contract VPassTestBase is Test {
         vm.stopPrank();
 
         eurc = new MockEURC();
+        vm.prank(admin);
+        market.setPaymentToken(address(eurc), true); // [Auditoría VP-02] EURC aprobado
         vm.deal(bob, 100 ether);
         vm.deal(mallory, 100 ether);
     }

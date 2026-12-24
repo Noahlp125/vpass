@@ -13,6 +13,9 @@ contract VehicleHistory is IVehicleHistoryHook {
     bytes32 public constant WORKSHOP_ROLE = keccak256("WORKSHOP_ROLE");
     bytes32 public constant INSPECTOR_ROLE = keccak256("INSPECTOR_ROLE");
     bytes32 public constant INSURER_ROLE = keccak256("INSURER_ROLE");
+    /// @notice [Auditoría VP-01] Salto máximo de km entre dos registros. Evita que un error
+    ///         (un cero de más) bloquee el cuentakilómetros para siempre.
+    uint32 public constant MAX_KM_JUMP = 300_000;
 
     enum EventType {
         Service, // revisión (taller)
@@ -51,6 +54,7 @@ contract VehicleHistory is IVehicleHistoryHook {
     error InvalidReference(uint256 refIndex);
     error OnlyPassport();
     error MissingDocument();
+    error OdometerJumpTooHigh(uint32 last, uint32 attempted);
 
     constructor(IEntityRegistry registry_, IVehiclePassportCore passport_) {
         registry = registry_;
@@ -76,6 +80,8 @@ contract VehicleHistory is IVehicleHistoryHook {
         if (odometerKm != 0) {
             uint32 last = passport.odometerOf(tokenId);
             if (odometerKm < last) revert OdometerRollback(last, odometerKm);
+            // [Auditoría VP-01] Un salto imposible (un cero de más) bloquearía el coche para siempre
+            if (odometerKm - last > MAX_KM_JUMP) revert OdometerJumpTooHigh(last, odometerKm);
         }
 
         index = _push(tokenId, kind, odometerKm, docHash, docCid, 0);

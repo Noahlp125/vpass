@@ -61,7 +61,7 @@ contract Handler is Test {
         (,,, uint256 price,,,,,) = market.listings(id);
         vm.deal(a, price);
         vm.prank(a);
-        try market.buy{value: price}(id) {} catch {}
+        try market.buy{value: price}(id, price) {} catch {}
         _check(false);
     }
 

@@ -61,12 +61,17 @@ contract VehicleHistoryTest is VPassTestBase {
 
     /// @dev Fuzz: para cualquier par de lecturas, la segunda se acepta solo si no baja.
     function testFuzz_OdometerIsMonotonic(uint32 first, uint32 second) public {
-        first = uint32(bound(first, 45_000, type(uint32).max));
+        // v2: la primera lectura respeta el salto máximo (VP-01)
+        first = uint32(bound(first, 45_000, 45_000 + history.MAX_KM_JUMP()));
         vm.assume(second != 0);
         _service(id, first);
 
         if (second < first) {
             vm.expectRevert(abi.encodeWithSelector(VehicleHistory.OdometerRollback.selector, first, second));
+            _service(id, second);
+            assertEq(passport.odometerOf(id), first);
+        } else if (second - first > history.MAX_KM_JUMP()) {
+            vm.expectRevert(abi.encodeWithSelector(VehicleHistory.OdometerJumpTooHigh.selector, first, second));
             _service(id, second);
             assertEq(passport.odometerOf(id), first);
         } else {
@@ -83,6 +88,10 @@ contract VehicleHistoryTest is VPassTestBase {
             if (km == 0) continue;
             if (km < maxKm) {
                 vm.expectRevert(abi.encodeWithSelector(VehicleHistory.OdometerRollback.selector, maxKm, km));
+                _service(id, km);
+            } else if (km - maxKm > history.MAX_KM_JUMP()) {
+                // v2 (VP-01): un salto imposible se rechaza y no cambia nada
+                vm.expectRevert(abi.encodeWithSelector(VehicleHistory.OdometerJumpTooHigh.selector, maxKm, km));
                 _service(id, km);
             } else {
                 _service(id, km);

@@ -31,6 +31,8 @@ contract VPassMarketplace is AccessControl, Pausable, ReentrancyGuard {
     uint16 public constant MAX_FEE_BPS = 500; // 5 %
     uint32 public constant MIN_DELIVERY_DAYS = 1;
     uint32 public constant MAX_DELIVERY_DAYS = 60;
+    /// @notice [Auditoría VP-04] Si el árbitro no resuelve en este plazo, se devuelve el dinero al comprador.
+    uint64 public constant DISPUTE_TIMEOUT = 30 days;
 
     enum State {
         None,
@@ -64,6 +66,10 @@ contract VPassMarketplace is AccessControl, Pausable, ReentrancyGuard {
     mapping(uint256 => Listing) public listings;
     /// @notice Saldos pendientes de retirar: token de pago => cuenta => importe.
     mapping(address => mapping(address => uint256)) public pendingWithdrawals;
+    /// @notice [Auditoría VP-02] Tokens ERC-20 aceptados como pago (el ETH siempre se acepta).
+    mapping(address => bool) public allowedPaymentToken;
+    /// @notice [Auditoría VP-04] Momento en que se abrió la disputa de cada anuncio.
+    mapping(uint256 => uint64) public disputedAt;
 
     event Listed(
         uint256 indexed tokenId, address indexed seller, address paymentToken, uint256 price, uint32 deliveryDays
@@ -75,7 +81,8 @@ contract VPassMarketplace is AccessControl, Pausable, ReentrancyGuard {
     event SaleRefunded(uint256 indexed tokenId, address indexed buyer, uint256 amount, string reason);
     event DisputeResolved(uint256 indexed tokenId, address indexed arbiter, bool paySeller);
     event Withdrawn(address indexed account, address indexed token, uint256 amount);
-    event FeeUpdated(uint16 feeBps, address feeRecipient);
+    event FeeUpdated(uint16 feeBps, address indexed feeRecipient);
+    event PaymentTokenSet(address indexed token, bool allowed);
 
     error NotOwner();
     error NotSeller();
@@ -95,6 +102,10 @@ contract VPassMarketplace is AccessControl, Pausable, ReentrancyGuard {
     error NothingToWithdraw();
     error EthTransferFailed();
     error ZeroAddress();
+    error TokenNotAllowed(address token);
+    error PriceChanged(uint256 current, uint256 expected);
+    error ArbiterIsParty();
+    error DisputeTimeoutNotReached(uint64 until);
 
     constructor(
         address admin,
@@ -126,6 +137,8 @@ contract VPassMarketplace is AccessControl, Pausable, ReentrancyGuard {
         VehicleStatus status = passport.statusOf(tokenId);
         if (status != VehicleStatus.Active) revert VehicleNotActive(status);
         if (price == 0) revert InvalidPrice();
+        // [Auditoría VP-02] Solo tokens aprobados por el admin (p. ej. EURC), nunca uno cualquiera
+        if (paymentToken != address(0) && !allowedPaymentToken[paymentToken]) revert TokenNotAllowed(paymentToken);
         if (deliveryDays < MIN_DELIVERY_DAYS || deliveryDays > MAX_DELIVERY_DAYS) revert InvalidDeliveryDays();
 
         State current = listings[tokenId].state;
@@ -170,9 +183,12 @@ contract VPassMarketplace is AccessControl, Pausable, ReentrancyGuard {
 
     /// @notice Deposita el precio en el escrow. En ETH se envía como msg.value; en ERC-20 hay
     ///         que haber hecho approve() al marketplace antes.
-    function buy(uint256 tokenId) external payable nonReentrant whenNotPaused {
+    /// @param expectedPrice [Auditoría VP-03] Precio que el comprador vio. Si el vendedor lo ha
+    ///        cambiado mientras tanto, la compra se revierte en vez de cobrar el precio nuevo.
+    function buy(uint256 tokenId, uint256 expectedPrice) external payable nonReentrant whenNotPaused {
         Listing storage l = listings[tokenId];
         if (l.state != State.Listed) revert InvalidState(l.state);
+        if (l.price != expectedPrice) revert PriceChanged(l.price, expectedPrice);
         if (msg.sender == l.seller) revert SellerCannotBuy();
         // El anuncio queda obsoleto si el coche cambió de dueño (reasignación) o de estado.
         if (passport.ownerOf(tokenId) != l.seller) revert NotOwner();
@@ -190,7 +206,10 @@ contract VPassMarketplace is AccessControl, Pausable, ReentrancyGuard {
             if (msg.value != l.price) revert WrongPayment();
         } else {
             if (msg.value != 0) revert WrongPayment();
+            // [Auditoría VP-02] Comprobamos lo que llega de verdad (tokens con comisión al transferir)
+            uint256 before = IERC20(l.paymentToken).balanceOf(address(this));
             IERC20(l.paymentToken).safeTransferFrom(msg.sender, address(this), l.price);
+            if (IERC20(l.paymentToken).balanceOf(address(this)) - before != l.price) revert WrongPayment();
         }
 
         emit Funded(tokenId, msg.sender, l.deadline);
@@ -215,7 +234,18 @@ contract VPassMarketplace is AccessControl, Pausable, ReentrancyGuard {
         if (msg.sender != l.buyer && msg.sender != l.seller) revert NotParty();
         if (block.timestamp > l.deadline) revert DeadlinePassed(l.deadline);
         l.state = State.Disputed;
+        disputedAt[tokenId] = uint64(block.timestamp);
         emit DisputeOpened(tokenId, msg.sender);
+    }
+
+    /// @notice [Auditoría VP-04] Si el árbitro no resuelve en DISPUTE_TIMEOUT, cualquiera puede
+    ///         devolver el dinero al comprador. Así los fondos nunca quedan bloqueados para siempre.
+    function refundAfterDisputeTimeout(uint256 tokenId) external nonReentrant {
+        Listing storage l = listings[tokenId];
+        if (l.state != State.Disputed) revert InvalidState(l.state);
+        uint64 until = disputedAt[tokenId] + DISPUTE_TIMEOUT;
+        if (block.timestamp <= until) revert DisputeTimeoutNotReached(until);
+        _refund(tokenId, l, "dispute timeout");
     }
 
     /// @notice El árbitro decide: pagar al vendedor (y el NFT pasa al comprador) o devolver el
@@ -224,6 +254,8 @@ contract VPassMarketplace is AccessControl, Pausable, ReentrancyGuard {
         if (!registry.hasRole(ARBITER_ROLE, msg.sender)) revert NotArbiter();
         Listing storage l = listings[tokenId];
         if (l.state != State.Disputed) revert InvalidState(l.state);
+        // [Auditoría VP-05] Nadie puede ser juez de su propia venta
+        if (msg.sender == l.seller || msg.sender == l.buyer) revert ArbiterIsParty();
 
         emit DisputeResolved(tokenId, msg.sender, paySeller);
         if (paySeller) {
@@ -262,6 +294,14 @@ contract VPassMarketplace is AccessControl, Pausable, ReentrancyGuard {
         feeBps = feeBps_;
         feeRecipient = feeRecipient_;
         emit FeeUpdated(feeBps_, feeRecipient_);
+    }
+
+    /// @notice [Auditoría VP-02] Aprueba o retira un token ERC-20 como medio de pago.
+    /// @dev Solo tokens "normales": sin comisión al transferir ni saldos que cambian solos.
+    function setPaymentToken(address token, bool allowed) external onlyRole(DEFAULT_ADMIN_ROLE) {
+        if (token == address(0)) revert ZeroAddress();
+        allowedPaymentToken[token] = allowed;
+        emit PaymentTokenSet(token, allowed);
     }
 
     /// @dev La pausa bloquea anuncios y compras nuevas, nunca la salida de fondos ya depositados.

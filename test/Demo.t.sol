@@ -31,7 +31,7 @@ contract DemoScriptTest is VPassTestBase {
         VehicleHistory.Record[] memory recs = history.records(id);
         assertEq(recs.length, 2); // revisión + siniestro
         vm.prank(bob);
-        market.buy{value: 12 ether}(id);
+        market.buy{value: 12 ether}(id, 12 ether);
 
         // 6. El comprador confirma la entrega: NFT al comprador y dinero al vendedor a la vez.
         vm.prank(bob);

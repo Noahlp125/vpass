@@ -47,7 +47,8 @@ contract VehiclePassport is ERC721URIStorage, AccessControl, Pausable {
     event VehicleUpdated(uint256 indexed tokenId, uint32 odometerKm, uint64 lastInspection);
     event StatusChanged(uint256 indexed tokenId, VehicleStatus status, string reason);
     event AdminReassigned(uint256 indexed tokenId, address indexed from, address indexed to, string reason);
-    event HistoryHookSet(address hook);
+    event HistoryHookSet(address indexed hook);
+    event OdometerFixed(uint256 indexed tokenId, uint32 oldKm, uint32 newKm, string reason);
 
     error NotMinter(address account);
     error InvalidVin(string vin);
@@ -58,6 +59,7 @@ contract VehiclePassport is ERC721URIStorage, AccessControl, Pausable {
     error VehicleNotActive(uint256 tokenId, VehicleStatus status);
     error OdometerRollback(uint32 last, uint32 attempted);
     error ZeroAddress();
+    error VehicleNotDisputed(uint256 tokenId);
 
     constructor(address admin, IEntityRegistry registry_) ERC721("VPass Vehicle Passport", "VPASS") {
         if (admin == address(0) || address(registry_) == address(0)) revert ZeroAddress();
@@ -155,6 +157,20 @@ contract VehiclePassport is ERC721URIStorage, AccessControl, Pausable {
         emit AdminReassigned(tokenId, from, to, reason);
     }
 
+    /// @notice [Auditoría VP-01] Corrige un kilometraje imposible (p. ej. un cero de más).
+    /// @dev Solo con el coche en estado Disputed, para que antes quede marcado en público, y
+    ///      siempre con un motivo que queda en el evento OdometerFixed.
+    function adminFixOdometer(uint256 tokenId, uint32 km, string calldata reason)
+        external
+        onlyRole(DEFAULT_ADMIN_ROLE)
+    {
+        Vehicle storage v = _existing(tokenId);
+        if (v.status != VehicleStatus.Disputed) revert VehicleNotDisputed(tokenId);
+        emit OdometerFixed(tokenId, v.odometerKm, km, reason);
+        v.odometerKm = km;
+        emit MetadataUpdate(tokenId);
+    }
+
     function setTokenURI(uint256 tokenId, string calldata uri) external onlyRole(METADATA_ROLE) {
         _existing(tokenId);
         _setTokenURI(tokenId, uri); // emite MetadataUpdate
@@ -223,15 +239,13 @@ contract VehiclePassport is ERC721URIStorage, AccessControl, Pausable {
     }
 
     /// @dev Punto único por el que pasa todo movimiento de un ERC-721 en OpenZeppelin 5.
-    function _update(address to, uint256 tokenId, address auth)
-        internal
-        override
-        whenNotPaused
-        returns (address from)
-    {
+    function _update(address to, uint256 tokenId, address auth) internal override returns (address from) {
         if (to == address(0)) revert BurnDisabled();
         bool isTransfer = _ownerOf(tokenId) != address(0);
         if (isTransfer && !_controlledTransfer) revert TransferRestricted();
+        // [Auditoría VP-06] La pausa no bloquea cerrar ventas ya pagadas (transferencias controladas).
+        // El mint ya tiene su propio whenNotPaused.
+        if (!_controlledTransfer) _requireNotPaused();
 
         from = super._update(to, tokenId, auth);
 

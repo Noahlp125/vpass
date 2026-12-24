@@ -1,0 +1,81 @@
+'forge clean' running (wd: /tmp/vp)
+'forge config --json' running
+'forge build --build-info --deny never --skip ./test/** ./script/** --force' running (wd: /tmp/vp)
+INFO:Detectors:
+Detector: incorrect-equality
+EntityRegistry.roleOf(EntityRegistry.EntityKind) (src/EntityRegistry.sol#128-135) uses a dangerous strict equality:
+	- kind == EntityKind.Dealer (src/EntityRegistry.sol#129)
+EntityRegistry.roleOf(EntityRegistry.EntityKind) (src/EntityRegistry.sol#128-135) uses a dangerous strict equality:
+	- kind == EntityKind.Workshop (src/EntityRegistry.sol#130)
+EntityRegistry.roleOf(EntityRegistry.EntityKind) (src/EntityRegistry.sol#128-135) uses a dangerous strict equality:
+	- kind == EntityKind.Inspector (src/EntityRegistry.sol#131)
+EntityRegistry.roleOf(EntityRegistry.EntityKind) (src/EntityRegistry.sol#128-135) uses a dangerous strict equality:
+	- kind == EntityKind.Insurer (src/EntityRegistry.sol#132)
+EntityRegistry.roleOf(EntityRegistry.EntityKind) (src/EntityRegistry.sol#128-135) uses a dangerous strict equality:
+	- kind == EntityKind.Arbiter (src/EntityRegistry.sol#133)
+VPassMarketplace.list(uint256,uint256,uint32,address) (src/VPassMarketplace.sol#121-147) uses a dangerous strict equality:
+	- current == State.Listed || current == State.Funded || current == State.Disputed (src/VPassMarketplace.sol#132)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#dangerous-strict-equalities
+INFO:Detectors:
+Detector: reentrancy-no-eth
+Reentrancy in VehiclePassport._transferControlled(address,address,uint256) (src/VehiclePassport.sol#219-223):
+	External calls:
+	- _transfer(from,to,tokenId) (src/VehiclePassport.sol#221)
+		- historyHook.logOwnershipChange(tokenId,from,to) (src/VehiclePassport.sol#239)
+	State variables written after the call(s):
+	- _controlledTransfer = false (src/VehiclePassport.sol#222)
+	VehiclePassport._controlledTransfer (src/VehiclePassport.sol#44) can be used in cross function reentrancies:
+	- VehiclePassport._transferControlled(address,address,uint256) (src/VehiclePassport.sol#219-223)
+	- VehiclePassport._update(address,uint256,address) (src/VehiclePassport.sol#226-241)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#reentrancy-vulnerabilities-2
+INFO:Detectors:
+Detector: reentrancy-events
+Reentrancy in VehiclePassport.adminReassign(uint256,address,string) (src/VehiclePassport.sol#149-156):
+	External calls:
+	- _transferControlled(from,to,tokenId) (src/VehiclePassport.sol#154)
+		- historyHook.logOwnershipChange(tokenId,from,to) (src/VehiclePassport.sol#239)
+	Event emitted after the call(s):
+	- AdminReassigned(tokenId,from,to,reason) (src/VehiclePassport.sol#155)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#reentrancy-vulnerabilities-4
+INFO:Detectors:
+Detector: timestamp
+EntityRegistry.isRevoked(address) (src/EntityRegistry.sol#124-126) uses timestamp for comparisons
+	Dangerous comparisons:
+	- _entities[account].revokedAt != 0 (src/EntityRegistry.sol#125)
+EntityRegistry.roleOf(EntityRegistry.EntityKind) (src/EntityRegistry.sol#128-135) uses timestamp for comparisons
+	Dangerous comparisons:
+	- kind == EntityKind.Dealer (src/EntityRegistry.sol#129)
+	- kind == EntityKind.Workshop (src/EntityRegistry.sol#130)
+	- kind == EntityKind.Inspector (src/EntityRegistry.sol#131)
+	- kind == EntityKind.Insurer (src/EntityRegistry.sol#132)
+	- kind == EntityKind.Arbiter (src/EntityRegistry.sol#133)
+VPassMarketplace.list(uint256,uint256,uint32,address) (src/VPassMarketplace.sol#121-147) uses timestamp for comparisons
+	Dangerous comparisons:
+	- current == State.Listed || current == State.Funded || current == State.Disputed (src/VPassMarketplace.sol#132)
+VPassMarketplace.claimAfterTimeout(uint256) (src/VPassMarketplace.sol#159-165) uses timestamp for comparisons
+	Dangerous comparisons:
+	- block.timestamp <= l.deadline (src/VPassMarketplace.sol#163)
+VPassMarketplace.buy(uint256) (src/VPassMarketplace.sol#173-197) uses timestamp for comparisons
+	Dangerous comparisons:
+	- l.paymentToken == address(0) (src/VPassMarketplace.sol#189)
+	- msg.value != l.price (src/VPassMarketplace.sol#190)
+VPassMarketplace.openDispute(uint256) (src/VPassMarketplace.sol#212-219) uses timestamp for comparisons
+	Dangerous comparisons:
+	- block.timestamp > l.deadline (src/VPassMarketplace.sol#216)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#block-timestamp
+INFO:Detectors:
+Detector: low-level-calls
+Low level call in VPassMarketplace.withdraw(address) (src/VPassMarketplace.sol#240-252):
+	- (ok,None) = msg.sender.call{value: amount}() (src/VPassMarketplace.sol#246)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#low-level-calls
+INFO:Detectors:
+Detector: missing-inheritance
+EntityRegistry (src/EntityRegistry.sol#12-141) should inherit from IEntityRegistry (src/interfaces/IVPass.sol#14-17)
+VehiclePassport (src/VehiclePassport.sol#20-256) should inherit from IVehiclePassportCore (src/interfaces/IVPass.sol#19-26)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#missing-inheritance
+INFO:Detectors:
+Detector: unindexed-event-address
+Event VPassMarketplace.FeeUpdated(uint16,address) (src/VPassMarketplace.sol#78) has address parameters but no indexed parameters
+Event VehiclePassport.HistoryHookSet(address) (src/VehiclePassport.sol#50) has address parameters but no indexed parameters
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#unindexed-event-address-parameters
+INFO:Slither:. analyzed (34 contracts with 102 detectors), 19 result(s) found
