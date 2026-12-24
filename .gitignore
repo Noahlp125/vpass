@@ -1,0 +1,19 @@
+# Compilación de Foundry
+out/
+cache/
+
+# Logs de despliegue en local (anvil) y simulaciones. Los de Sepolia se suben: son públicos.
+broadcast/*/31337/
+broadcast/**/dry-run/
+
+# ¡SECRETOS! Nunca a GitHub
+.env
+.env.*
+
+# Documentación generada por forge doc
+docs/
+
+# Sistema y dependencias
+.DS_Store
+Thumbs.db
+node_modules/

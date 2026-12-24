@@ -1,0 +1,23 @@
+@import "tailwindcss";
+
+/* Colores y fuentes de VPass (los mismos del prediseño).
+   Tailwind crea clases a partir de aquí: bg-fondo, text-menta, border-linea... */
+@theme {
+  --color-fondo: #07080a;
+  --color-superficie: #0e1013;
+  --color-texto: #f4f4f2;
+  --color-suave: #a3a3ad;
+  --color-tenue: #8a8a94;
+  --color-menta: #7cf5c8;
+  --color-menta-oscuro: #06120d;
+  --color-linea: rgb(255 255 255 / 0.08);
+
+  --font-sans: var(--font-geist), system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-serif: var(--font-instrument), serif;
+}
+
+body {
+  background: var(--color-fondo);
+  color: var(--color-texto);
+}
